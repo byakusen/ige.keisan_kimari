@@ -278,6 +278,17 @@
     border:none;border-radius:11px;padding:8px 20px;cursor:pointer;box-shadow:0 3px 0 #7c5c00;}
   .khclose:active{transform:translateY(3px);box-shadow:none;}
 
+
+  /* ---------- かけ算のせいしつタブ ---------- */
+  .sgrid{display:grid;grid-template-columns:repeat(5,auto);
+    justify-items:center;align-items:baseline;column-gap:.14em;}
+  .sgapcell{height:1.75em;}
+  .sbai{position:absolute;display:flex;align-items:baseline;gap:.12em;
+    font-size:.66em;color:var(--ink);white-space:nowrap;}
+  .srule{margin-top:.9em;font-size:.55em;color:#c8262a;letter-spacing:.02em;
+    text-align:center;opacity:0;transition:opacity .2s;}
+  .srule.on{opacity:1;}
+
   @media (max-width:900px), (max-height:520px){
     body{overflow:auto;} .app{height:auto;}
     .panels{position:static;min-height:0;}
@@ -325,30 +336,6 @@
           <button class="rand zu-new" id="zuAgain">🔄 問題をかえる</button>
           <button class="rand zu-new" id="zuNew">🎲 べつの図</button>
         </div>
-      </div>
-    </section>
-
-    <section class="panel doc" data-tab="seishitsu">
-      <div class="doc-inner">
-        <h2>かけ算の せいしつ</h2>
-        <div class="cards three">
-          <div class="card p">
-            <h3><span class="num">1</span>入れかえて よい</h3>
-            <p>かける じゅんじょを かえても、答えは かわりません。</p>
-            <div class="ex"><span class="step"><span class="hl p">●</span> × <span class="hl g">■</span> ＝ <span class="hl g">■</span> × <span class="hl p">●</span></span><span class="step">4 × 25 ＝ 25 × 4 ＝ <b>100</b></span></div>
-          </div>
-          <div class="card g">
-            <h3><span class="num">2</span>まとめて よい</h3>
-            <p>どの 2つを 先に かけても、答えは かわりません。</p>
-            <div class="ex"><span class="step"><span class="hl g">（● × ■）</span> × ▲</span><span class="step">＝ ● × <span class="hl g">（■ × ▲）</span></span><span class="step">（25 × 4）× 7 ＝ <b>700</b></span></div>
-          </div>
-          <div class="card v">
-            <h3><span class="num">3</span>分けて よい</h3>
-            <p>（　）の中を それぞれに かけても 同じです。</p>
-            <div class="ex"><span class="step"><span class="hl v">（● ＋ ■）</span> × ▲</span><span class="step">＝ ● × ▲ ＋ ■ × ▲</span><span class="step">（20 ＋ 3）× 4 ＝ <b>92</b></span></div>
-          </div>
-        </div>
-        <p class="note">この 3つを つかうと、「計算の くふう」が できるように なります。ひき算の ときも 同じ： （● − ■）× ▲ ＝ ● × ▲ − ■ × ▲</p>
       </div>
     </section>
 
@@ -1180,7 +1167,10 @@
     d.style.transform='none';
     var hw=d.offsetWidth, hh=d.offsetHeight;
     var rows=[];
-    for(i=0;i<sh.children.length;i++) if(sh.children[i].className==='kline') rows.push(sh.children[i]);
+    for(i=0;i<sh.children.length;i++){
+      var ch=sh.children[i];
+      if(ch.classList&&ch.classList.contains('kline')&&!ch.classList.contains('sgap')) rows.push(ch);
+    }
     if(!rows.length) return;
     var n=Math.min(2,rows.length), x0=0, top=rows[rows.length-n].offsetTop;
     for(i=rows.length-n;i<rows.length;i++) x0=Math.max(x0,rows[i].offsetLeft+rows[i].offsetWidth);
@@ -1250,6 +1240,294 @@
     this.placeHissan();
     if(this.ovlKind==='arrow') this.drawArrows();
     else if(this.ovlKind) this.drawUnder(this.ovlKind);
+  };
+
+  /* =========================================================
+     かけ算のせいしつタブ ― □に あてはまる数
+     ========================================================= */
+  function seiGen(){
+    var W=[0,0,1,2,2,3,3,4,4,5,5,6,6,7,7], t=W[ri(0,W.length-1)];
+    var a,b,c,p;
+    if(t===0||t===1){                           /* ■×●＝●×■ ／ ■＋●＝●＋■ */
+      var op=(t===0)?'×':'＋';
+      a=(t===0)?ri(2,9):ri(11,89); b=ri(11,89);
+      return {t:t,rule:'■'+op+'●＝●'+op+'■',
+        tip:(t===0?'かける':'たす')+' じゅんじょを かえても、答えは 同じ。',
+        head:a+op+b+'＝'+b+op+a,
+        lines:[{p:[{s:''+a,id:'A'},{s:op,id:'M'},{s:''+b,id:'B'},{s:'＝'+b+op},{b:a}]}]};
+    }
+    if(t===2){                                  /* （■＋●）＋▲＝■＋（●＋▲） */
+      a=ri(11,89); b=ri(11,89); c=ri(11,89);
+      return {t:t,rule:'（■＋●）＋▲＝■＋（●＋▲）',tip:'どの 2つを 先に たしても、答えは 同じ。',
+        head:'（'+a+'＋'+b+'）＋'+c+'＝'+a+'＋（'+b+'＋'+c+'）',
+        lines:[{p:[{s:'（'+a+'＋'},{s:''+b,id:'L1'},{s:'）＋'},{s:''+c,id:'L2'},
+                   {s:'＝'+a+'＋（'},{s:''+b,id:'R1'},{s:'＋'},{b:c},{s:'）'}]}]};
+    }
+    if(t===3){                                  /* （■×●）×▲＝■×（●×▲） */
+      a=ri(2,9); b=ri(2,9); c=[125,25,50,20][ri(0,3)];
+      return {t:t,rule:'（■×●）×▲＝■×（●×▲）',tip:'どの 2つを 先に かけても、答えは 同じ。',
+        head:'（'+a+'×'+b+'）×'+c+'＝'+a+'×（'+b+'×'+c+'）',
+        lines:[{p:[{s:'（'+a+'×'},{s:''+b,id:'L1'},{s:'）×'},{s:''+c,id:'L2'},
+                   {s:'＝'+a+'×（'},{b:b},{s:'×'},{s:''+c,id:'R2'},{s:'）'}]}]};
+    }
+    if(t===4||t===5){                           /* （■±●）×▲＝■×▲±●×▲ */
+      var sg=(t===4)?'＋':'－';
+      a=10*ri(2,9); b=ri(2,9); c=ri(2,9);
+      return {t:t,rule:'（■'+sg+'●）×▲＝■×▲'+sg+'●×▲',
+        tip:'（　）の中の どちらにも ×'+c+' が かかるよ。',
+        head:'（'+a+sg+b+'）×'+c+'＝'+a+'×'+c+sg+b+'×'+c,
+        lines:[{p:[{s:'（'},{s:''+a,id:'A'},{s:sg},{s:''+b,id:'B'},{s:'）'},
+                   {s:'×'+c,id:'M'},{s:'＝'+a+'×'+c+sg+b+'×'},{b:c}]}]};
+    }
+    /* 10倍の せいしつ（けたを そろえた 格子で 出す） */
+    a=ri(2,9); b=ri(2,9); p=a*b;
+    var both=(t===7), a2=both?a*10:a, b2=b*10, bai=both?100:10;
+    return {t:t,both:both,bai:bai,
+      rule:both?'かけられる数と かける数が それぞれ 10倍 → 積は 100倍'
+               :'かける数が 10倍 → 積も 10倍',
+      tip:both?'5と 3の 両方が 10倍。答えは 何倍に なるかな？'
+              :'かける数だけ 10倍。答えも 同じだけ 大きく なるよ。',
+      head:a2+'×'+b2+'＝'+(p*bai),
+      grid:{
+        r0:[{s:''+a,id:'A0'},{s:'×'},{s:''+b,id:'B0'},{s:'＝'},{s:''+p,id:'P0'}],
+        r2:[{s:''+a2,id:'A2'},{s:'×'},{s:''+b2,id:'B2'},{s:'＝'},{b:p*bai}]
+      }};
+  }
+
+  function SPanel(){
+    var self=this;
+    var el=document.createElement('section');
+    el.className='panel'; el.setAttribute('data-tab','seishitsu');
+    el.innerHTML=
+      '<div class="work"><div class="paper"><div class="ksheet"></div></div>'+
+      '<div class="msg"><span class="badge">きまり</span><span class="mtext"></span>'+
+      '<button class="again">もう一度</button></div></div>'+
+      '<div class="side"><div class="keypad"><h2>□に 入る 数は？</h2><div class="keys"></div>'+
+      '<p class="kphint">キーボードの 数字・Enter・BackSpace<br>でも 入力できます</p></div>'+
+      '<button class="rand hintbtn">💡 ヒント</button>'+
+      '<button class="rand">🎲 べつのもんだい</button></div>';
+    this.el=el;
+    this.paper=el.querySelector('.paper');
+    this.sheet=el.querySelector('.ksheet');
+    this.msg=el.querySelector('.msg');
+    this.badge=el.querySelector('.badge');
+    this.mtext=el.querySelector('.mtext');
+    this.keypad=el.querySelector('.keypad');
+    this.againBtn=el.querySelector('.again');
+    this.againBtn.addEventListener('click',function(){self.reset(self.prob);});
+    el.querySelectorAll('.rand')[1].addEventListener('click',function(){self.reset();});
+    el.querySelector('.hintbtn').addEventListener('click',function(){self.showHint();});
+    var keys=el.querySelector('.keys');
+    ['7','8','9','4','5','6','1','2','3','del','0','enter'].forEach(function(k){
+      var b=document.createElement('button');
+      b.className='key';
+      if(k==='del'){b.textContent='けす';b.className+=' wide del';}
+      else if(k==='enter'){b.textContent='こたえ';b.className+=' wide enter';}
+      else b.textContent=k;
+      b.addEventListener('click',function(){self.press(k);});
+      keys.appendChild(b);
+    });
+    this.reset();
+    if(window.ResizeObserver) new ResizeObserver(function(){self.layout();}).observe(this.paper);
+  }
+  SPanel.prototype.text=KPanel.prototype.text;
+  SPanel.prototype.say=KPanel.prototype.say;
+  SPanel.prototype.press=KPanel.prototype.press;
+  SPanel.prototype.render=KPanel.prototype.render;
+  SPanel.prototype.focus=KPanel.prototype.focus;
+
+  SPanel.prototype.cell=function(part){
+    var self=this,d;
+    if(part.b!==undefined){
+      d=document.createElement('span'); d.className='kblank';
+      d.style.width=(String(part.b).length*0.62+0.82)+'em';
+      this.blanks.push({v:part.b,el:d});
+    }else{
+      d=document.createElement('span'); d.className='kseg';
+      this.text(d,part.s);
+      if(part.id) this.seg[part.id]=d;
+    }
+    return d;
+  };
+
+  SPanel.prototype.reset=function(prob){
+    var self=this;
+    (this.timers||[]).forEach(clearTimeout); this.timers=[];
+    this.prob=prob||seiGen();
+    this.blanks=[]; this.bi=0; this.buf=''; this.seg={}; this.bai=null;
+    this.sheet.innerHTML='';
+    var P=this.prob,i;
+    if(P.grid){
+      var g=document.createElement('div'); g.className='sgrid';
+      P.grid.r0.forEach(function(c){ g.appendChild(self.cell(c)); });
+      for(i=0;i<5;i++){ var e=document.createElement('span'); e.className='sgapcell'; g.appendChild(e); }
+      P.grid.r2.forEach(function(c){ g.appendChild(self.cell(c)); });
+      this.sheet.appendChild(g); this.gridEl=g;
+      /* □倍 */
+      var w=document.createElement('span'); w.className='sbai';
+      var d2=document.createElement('span'); d2.className='kblank';
+      d2.style.width=(String(P.bai).length*0.62+0.82)+'em';
+      w.appendChild(d2);
+      var t2=document.createElement('span'); t2.textContent='倍'; w.appendChild(t2);
+      this.sheet.appendChild(w); this.bai=w;
+      this.blanks.unshift({v:P.bai,el:d2});
+    }else{
+      this.gridEl=null;
+      P.lines.forEach(function(ln){
+        var row=document.createElement('div'); row.className='kline';
+        var body=document.createElement('span'); body.className='kbody';
+        ln.p.forEach(function(part){ body.appendChild(self.cell(part)); });
+        row.appendChild(body); self.sheet.appendChild(row);
+      });
+    }
+    if(!this.hana){
+      this.hana=document.createElement('img');
+      this.hana.src=document.getElementById('hanamaruSrc').src;
+      this.paper.appendChild(this.hana);
+    }
+    this.hana.className='khana';
+    this.done=false;
+    this.keypad.classList.remove('off');
+    this.againBtn.classList.remove('on');
+    this.focus();
+    this.say(P.tip,'');
+    this.layout();
+  };
+
+  SPanel.prototype.check=function(){
+    if(this.buf==='') return;
+    var self=this, b=this.blanks[this.bi];
+    if(parseInt(this.buf,10)===b.v){
+      b.el.textContent=String(b.v);
+      b.el.classList.remove('now'); b.el.classList.add('ok');
+      okBlip(); this.bi++; this.buf='';
+      if(this.bi>=this.blanks.length){
+        this.done=true; this.keypad.classList.add('off');
+        this.say('せいかい！　'+this.prob.head,'good',true);
+        var pw=this.paper.clientWidth, ph=this.paper.clientHeight;
+        this.hana.style.width=(Math.min(pw,ph)*0.62)+'px';
+        this.hana.style.left=(pw/2)+'px';
+        this.hana.style.top=(ph/2)+'px';
+        this.hana.className='khana show';
+        pinponPlay();
+        this.timers.push(setTimeout(function(){self.hana.className='khana fade';},2000));
+        this.timers.push(setTimeout(function(){self.reset();},3000));
+      }else{ this.focus(); this.say(this.prob.tip,'good'); }
+    }else{
+      ngBlip(); b.el.classList.add('ng');
+      this.say('もう一度 考えてみよう。'+this.prob.tip,'bad');
+      setTimeout(function(){b.el.classList.remove('ng');self.buf='';self.render();},460);
+    }
+  };
+
+  /* ---- 矢印 ---- */
+  SPanel.prototype.layer=function(){
+    var sh=this.sheet, o=sh.querySelector('.karrow'); if(o) o.remove();
+    var sv=document.createElementNS(SVGNS,'svg');
+    sv.setAttribute('class','karrow');
+    sv.setAttribute('viewBox','0 0 '+sh.offsetWidth+' '+sh.offsetHeight);
+    sv.setAttribute('width',sh.offsetWidth); sv.setAttribute('height',sh.offsetHeight);
+    sh.appendChild(sv); return sv;
+  };
+  function arrowHead(sv,px,py,fx,fy,col,t){
+    var dx=px-fx,dy=py-fy,d=Math.sqrt(dx*dx+dy*dy)||1; dx/=d; dy/=d;
+    var g=document.createElementNS(SVGNS,'polygon');
+    g.setAttribute('points',px+','+py+' '+(px-dx*t-dy*t*0.55)+','+(py-dy*t+dx*t*0.55)+
+      ' '+(px-dx*t+dy*t*0.55)+','+(py-dy*t-dx*t*0.55));
+    g.setAttribute('fill',col); sv.appendChild(g);
+  }
+  function arc(sv,x1,y1,x2,y2,lift,h1,h2,col,wd,hs){
+    var cx=(x1+x2)/2, cy=Math.min(y1,y2)-lift;
+    var p=document.createElementNS(SVGNS,'path');
+    p.setAttribute('d','M'+x1+','+y1+' Q'+cx+','+cy+' '+x2+','+y2);
+    p.setAttribute('fill','none'); p.setAttribute('stroke',col);
+    p.setAttribute('stroke-width',wd||2.2); p.setAttribute('stroke-linecap','round');
+    sv.appendChild(p);
+    if(h2) arrowHead(sv,x2,y2,cx,cy,col,hs||8.5);
+    if(h1) arrowHead(sv,x1,y1,cx,cy,col,hs||8.5);
+  }
+  SPanel.prototype.drawSwap=function(){
+    var g=this.seg; if(!g.A||!g.B) return;
+    var sv=this.layer(), RED='#e0362c';
+    var x1=g.A.offsetLeft+g.A.offsetWidth/2, x2=g.B.offsetLeft+g.B.offsetWidth/2;
+    var y=Math.min(g.A.offsetTop,g.B.offsetTop)-3;
+    arc(sv,x1,y,x2,y,Math.max(26,(x2-x1)*0.5),true,true,RED);
+  };
+  SPanel.prototype.drawDist=function(){
+    var g=this.seg; if(!g.A||!g.B||!g.M) return;
+    var sv=this.layer(), RED='#e0362c';
+    var ex=g.M.offsetLeft+2, ey=g.M.offsetTop-2;
+    [[g.A,9],[g.B,0]].forEach(function(pr){
+      var e=pr[0], sx=e.offsetLeft+e.offsetWidth*0.45, sy=e.offsetTop-2;
+      arc(sv,sx,sy,ex,ey,Math.max(14,(ex-sx)*0.26)+pr[1],false,true,RED,1.7,6.5);
+    });
+  };
+  /* 結合：右の（　）に まとまる 2つの 数を しめす */
+  SPanel.prototype.drawGroup=function(){
+    var g=this.seg, bl=this.blanks[0].el;
+    if(!g.L1||!g.L2||!bl) return;
+    var r1=(this.prob.t===2)?g.R1:bl, r2=(this.prob.t===2)?bl:g.R2;
+    if(!r1||!r2) return;
+    var sv=this.layer(), sh=this.sheet, RED='#e0362c';
+    var row=g.L1; while(row&&row.parentNode!==sh) row=row.parentNode;
+    var y=(row?row.offsetTop+row.offsetHeight:g.L1.offsetTop+g.L1.offsetHeight)+2;
+    [[g.L1,g.L2],[r1,r2]].forEach(function(pr){
+      var ln=document.createElementNS(SVGNS,'line');
+      ln.setAttribute('x1',pr[0].offsetLeft-1); ln.setAttribute('y1',y);
+      ln.setAttribute('x2',pr[1].offsetLeft+pr[1].offsetWidth+1); ln.setAttribute('y2',y);
+      ln.setAttribute('stroke',RED); ln.setAttribute('stroke-width','2.1');
+      ln.setAttribute('stroke-linecap','round');
+      sv.appendChild(ln);
+    });
+  };
+  SPanel.prototype.drawBai=function(){
+    var g=this.seg; if(!g.B0||!g.B2||!g.P0||!this.bai||!this.gridEl) return;
+    var sv=this.layer(), PUR='#b0468c';
+    var pb=this.blanks[this.blanks.length-1].el;
+    var pairs=[[g.B0,g.B2,'10倍'],[g.P0,pb,'']];
+    if(this.prob.both) pairs.unshift([g.A0,g.A2,'10倍']);
+    pairs.forEach(function(pr){
+      var f=pr[0], t=pr[1];
+      var x=f.offsetLeft+f.offsetWidth/2;            /* けたが そろって いるので 垂直 */
+      var y1=f.offsetTop+f.offsetHeight+3, y2=t.offsetTop-3;
+      var ln=document.createElementNS(SVGNS,'line');
+      ln.setAttribute('x1',x);ln.setAttribute('y1',y1);
+      ln.setAttribute('x2',x);ln.setAttribute('y2',y2-7);
+      ln.setAttribute('stroke',PUR);ln.setAttribute('stroke-width','2.2');
+      ln.setAttribute('stroke-linecap','round');
+      sv.appendChild(ln);
+      arrowHead(sv,x,y2,x,y2-12,PUR,8);
+      if(pr[2]){
+        var tx=document.createElementNS(SVGNS,'text');
+        tx.setAttribute('x',x+8); tx.setAttribute('y',(y1+y2)/2+4);
+        tx.setAttribute('font-size','13'); tx.setAttribute('fill',PUR);
+        tx.textContent=pr[2]; sv.appendChild(tx);
+      }
+    });
+    var px=pb.offsetLeft+pb.offsetWidth/2;
+    this.bai.style.left=(px+22)+'px';
+    this.bai.style.top=((g.P0.offsetTop+g.P0.offsetHeight+pb.offsetTop)/2-this.bai.offsetHeight/2)+'px';
+  };
+
+  SPanel.prototype.showHint=function(){
+    if(this.done) return;
+    var t=this.prob.t;
+    if(t===0||t===1){ this.drawSwap(); this.say('2つの 数が 入れかわって いるね。','good'); }
+    else if(t===4||t===5){ this.drawDist(); this.say('（　）の中の どちらにも、同じ数が かかるよ。','good'); }
+    else if(t===2||t===3){ this.drawGroup(); this.say('赤い線の 2つが、右の（　）の中に まとまるよ。','good'); }
+    else this.say(this.prob.tip,'good');
+    this.layout();
+  };
+
+  SPanel.prototype.layout=function(){
+    var sh=this.sheet,W=this.paper.clientWidth-44,H=this.paper.clientHeight-44;
+    if(!W||!H) return;
+    if(this.prob.grid) this.drawBai();
+    var w=sh.offsetWidth,h=sh.offsetHeight;
+    var k=Math.min(W/Math.max(1,w),H/Math.max(1,h));
+    if(k>3.0)k=3.0;
+    this.k=k;
+    sh.style.transform='translate(-50%,-50%) scale('+k+')';
   };
 
   /* =========================================================
@@ -1483,6 +1761,9 @@
   var kp=new KPanel();
   panelsEl.appendChild(kp.el);
   panels['kufuu']=kp;
+  var sp=new SPanel();
+  panelsEl.appendChild(sp.el);
+  panels['seishitsu']=sp;
   PROBLEMS.map(function(d){return {key:d.key,label:d.label};})
     .concat(DOCS.map(function(d){return {key:d.key,label:d.label};}))
     .forEach(function(t){
