@@ -289,6 +289,37 @@
     text-align:center;opacity:0;transition:opacity .2s;}
   .srule.on{opacity:1;}
 
+
+  /* ---------- 立式タブ ---------- */
+  .rsheet{position:absolute;inset:0;display:flex;align-items:center;
+    justify-content:center;font-size:20px;}
+  .rinner{width:100%;display:flex;flex-direction:column;gap:1.15em;padding:.9em 1.2em;}
+  .rq{font-size:1.1em;line-height:2.05;color:var(--ink);letter-spacing:.01em;}
+  .rq b{font-size:1.3em;color:var(--navy);font-weight:700;padding:0 .05em;}
+  .rq .hi{padding-bottom:.08em;}
+  .rq .hi.on{border-bottom:.16em solid var(--red);}
+  .rline{display:flex;align-items:baseline;gap:.45em;white-space:nowrap;
+    font-size:1.85em;line-height:1.3;color:var(--pencil);}
+  .rline.off{opacity:.3;}
+  .rlab{flex:none;position:relative;top:-.3em;font-size:.42em;font-weight:700;color:#fff;
+    background:var(--navy);border-radius:8px;padding:.35em .8em;letter-spacing:.1em;}
+  .rexp{flex:1 0 auto;min-width:5em;border-bottom:2.5px solid #b9c8d6;padding:0 .12em .08em;}
+  .rexp::before,.rbox::before{content:"\200B";}
+  .rexp.ok,.rbox.ok{border-bottom-color:#a9dfc5;}
+  .rexp.ng,.rbox.ng{animation:shake .42s;}
+  .rch{padding:0 .02em;}
+  .rch.ul{border-bottom:.09em solid var(--red);}
+  .rbox{display:inline-block;min-width:3.2em;text-align:center;
+    border-bottom:2.5px solid #b9c8d6;padding:0 .18em .08em;}
+  .runit{flex:none;font-size:.55em;color:var(--ink);}
+  .keys.four{grid-template-columns:repeat(4,1fr);}
+  .key.span2{grid-column:span 2;}
+  .key.op{color:var(--navy);background:#f3f8fd;}
+  .key.par{color:var(--violet);background:#f8f5ff;}
+  .key.par.want{border-color:var(--violet);background:#ece1ff;box-shadow:0 3px 0 #c7b2ea;}
+  .key.dim{opacity:.28;}
+  .panel[data-tab="ritsu"] .side{width:268px;}
+
   @media (max-width:900px), (max-height:520px){
     body{overflow:auto;} .app{height:auto;}
     .panels{position:static;min-height:0;}
@@ -296,6 +327,7 @@
     .panel.on{display:flex;flex-direction:column;}
     .paper{min-height:48vh;}
     .side{width:100%;}
+    .panel[data-tab="ritsu"] .side{width:100%;}
     .keys{grid-auto-rows:56px;max-width:330px;margin:0 auto;}
     .cards.two,.cards.three{grid-template-columns:1fr;grid-template-rows:none;}
     .zu-wrap{flex-direction:column;}
@@ -391,7 +423,7 @@
       }}
   ];
   var DOCS=[
-    {key:'think',label:'考え方'},{key:'kufuu',label:'計算のくふう'},{key:'seishitsu',label:'かけ算のせいしつ'}
+    {key:'think',label:'考え方'},{key:'kufuu',label:'計算のくふう'},{key:'seishitsu',label:'かけ算のせいしつ'},{key:'ritsu',label:'立式'}
   ];
 
   /* ===== 式の あつかい ===== */
@@ -1749,6 +1781,469 @@
   ZU.build(true);
 
   /* =========================================================
+     立式タブ ― もんだい文を 読んで 1つの 式に 書く
+     ========================================================= */
+  /* 半角の式を 計算する。おかしければ null。
+     trace に 途中の 計算の 答えを 入れて かえす（けんしょう用） */
+  function evalSrc(s,trace){
+    var at=parse(s),g=0;
+    if(!at.length) return null;
+    var d=0,i;
+    for(i=0;i<s.length;i++){ if(s.charAt(i)==='(')d++; else if(s.charAt(i)===')'){d--; if(d<0) return null;} }
+    if(d!==0) return null;
+    function tidy(){
+      for(var j=0;j<at.length;j++){
+        if(at[j].t==='l'&&at[j+1]&&at[j+1].t==='n'&&at[j+2]&&at[j+2].t==='r'){
+          at.splice(j,3,at[j+1]); j=-1;
+        }
+      }
+    }
+    tidy();
+    while(at.length>1){
+      if(g++>40) return null;
+      var k=nextOp(at);
+      if(k<0) return null;
+      var a=k-1,b=k+1;
+      if(!at[a]||at[a].t!=='n'||!at[b]||at[b].t!=='n') return null;
+      var v=calc(at[a].v,at[k].v,at[b].v);
+      if(!isFinite(v)) return null;
+      if(trace) trace.push(v);
+      at.splice(a,3,{t:'n',v:v,pc:false});
+      tidy();
+    }
+    return (at.length===1&&at[0].t==='n')?at[0].v:null;
+  }
+
+  /* かけ算の じゅんじょを きびしく 見るときは true
+     （true … 「1つ分の数 × いくつ分」の じゅんじょだけ 正かい） */
+  var JUNJO_STRICT=false;
+  function mulOK(x,y){ return JUNJO_STRICT?[x+'*'+y]:[x+'*'+y,y+'*'+x]; }
+
+  var R_SHOP=[['あめ','ガム'],['パン','ジュース'],['クッキー','ラムネ'],['シール','けしゴム']];
+  var R_CAKE=['ケーキ','プリン','ドーナツ','おにぎり'];
+  var R_NOTE=['ノート','画用紙','ふでばこ','水とう'];
+
+  function ritsuGen(){
+    var W=[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7];
+    var t=W[ri(0,W.length-1)];
+    var a,b,c,d,q,ok,g,gs,pair,nm;
+
+    if(t===0){                    /* ● －（● ＋ ●）  おつり */
+      pair=R_SHOP[ri(0,R_SHOP.length-1)];
+      b=10*ri(2,9); c=10*ri(2,9);
+      var cd=[100,200,500,1000].filter(function(v){return v>b+c;});
+      a=cd[ri(0,cd.length-1)];
+      ok=[a+'-('+b+'+'+c+')',a+'-('+c+'+'+b+')'];
+      return {t:t,ok:ok,ans:a-(b+c),unit:'円',
+        hint:'買った ものの 代金は、あわせて いくらかな。あわせた ぶんを （　）で かこもう。',
+        tip:'あわせた 代金を、（　）で かこんで 考えよう。',
+        text:[{s:a+'円を 出して、'},
+              {s:b+'円の '+pair[0]+'と '+c+'円の '+pair[1],hi:1},
+              {s:'を 買いました。'},
+              {s:'おつりは いくらですか。',br:1}]};
+    }
+    if(t===1){                    /* （● ＋ ●）× ●  セット */
+      pair=R_SHOP[ri(0,R_SHOP.length-1)];
+      a=10*ri(3,9); b=10*ri(2,8); c=ri(2,8);
+      ok=[];
+      ['('+a+'+'+b+')','('+b+'+'+a+')'].forEach(function(x){
+        mulOK(x,c).forEach(function(e){ok.push(e);});
+      });
+      return {t:t,ok:ok,ans:(a+b)*c,unit:'円',
+        hint:'1人分の 代金を まとめて 考えよう。まとめた ぶんを （　）で かこもう。',
+        tip:'1人分の 代金を、（　）で かこんで 考えよう。',
+        text:[{s:'1人に、'},
+              {s:a+'円の '+pair[0]+'と '+b+'円の '+pair[1],hi:1},
+              {s:'を くばります。'},
+              {s:c+'人分では、代金は ぜんぶで いくらですか。',br:1}]};
+    }
+    if(t===2){                    /* （● － ●）× ●  ねびき */
+      nm=R_NOTE[ri(0,R_NOTE.length-1)];
+      a=10*ri(10,20); b=10*ri(1,7); c=ri(2,8);
+      ok=[];
+      mulOK('('+a+'-'+b+')',c).forEach(function(e){ok.push(e);});
+      return {t:t,ok:ok,ans:(a-b)*c,unit:'円',
+        hint:'やすく なった あとの、1こ分の ねだんを 先に 考えよう。',
+        tip:'やすく なった あとの ねだんを、（　）で かこんで 考えよう。',
+        text:[{s:'1こ '+a+'円の '+nm+'が、'},
+              {s:b+'円 やすく なって います',hi:1},
+              {s:'。'},
+              {s:'この '+nm+'を '+c+'こ 買うと、代金は いくらですか。',br:1}]};
+    }
+    if(t===3){                    /* （● ＋ ●）÷ ●  花たば */
+      c=ri(4,8); q=ri(4,9); var tot=c*q;
+      a=ri(Math.ceil(tot*0.3),Math.floor(tot*0.7)); b=tot-a;
+      ok=['('+a+'+'+b+')/'+c,'('+b+'+'+a+')/'+c];
+      return {t:t,ok:ok,ans:q,unit:'たば',
+        hint:'花は ぜんぶで 何本 あるかな。あわせた ぶんを （　）で かこもう。',
+        tip:'ぜんぶの 本数を、（　）で かこんで 考えよう。',
+        text:[{s:'赤い 花が '+a+'本、白い 花が '+b+'本',hi:1},
+              {s:' あります。'},
+              {s:'ぜんぶを '+c+'本ずつの 花たばに すると、花たばは 何たば できますか。',br:1}]};
+    }
+    if(t===4){                    /* （● － ●）÷ ●  のこりを分ける */
+      c=ri(3,8); q=ri(4,9); b=ri(5,40); a=c*q+b;
+      ok=['('+a+'-'+b+')/'+c];
+      return {t:t,ok:ok,ans:q,unit:'まい',
+        hint:'のこりの まい数を 先に 考えよう。のこりを （　）で かこもう。',
+        tip:'のこりの まい数を、（　）で かこんで 考えよう。',
+        text:[{s:'色紙が '+a+'まい あります。その うち '+b+'まい つかいました',hi:1},
+              {s:'。'},
+              {s:'のこりを '+c+'人で 同じ 数ずつ 分けると、1人分は 何まいに なりますか。',br:1}]};
+    }
+    if(t===5){                    /* ● ＋ ● × ●  （　）は いらない */
+      pair=R_SHOP[ri(0,R_SHOP.length-1)];
+      a=10*ri(5,15); b=10*ri(2,9); c=ri(2,9);
+      ok=[];
+      mulOK(b,c).forEach(function(m){ok.push(a+'+'+m);ok.push(m+'+'+a);});
+      return {t:t,ok:ok,ans:a+b*c,unit:'円',
+        hint:pair[1]+'の 代金は かけ算だね。かけ算は 先に 計算するので、（　）は いらないよ。',
+        tip:'かけ算の ところは、（　）が なくても 先に 計算するよ。',
+        text:[{s:a+'円の '+pair[0]+'を 1こと、'},
+              {s:'1こ '+b+'円の '+pair[1]+'を '+c+'こ',hi:1},
+              {s:' 買います。'},
+              {s:'代金は ぜんぶで いくらですか。',br:1}]};
+    }
+    if(t===6){                    /* ● － ● × ●  （　）は いらない */
+      nm=R_CAKE[ri(0,R_CAKE.length-1)];
+      b=10*ri(3,9); c=ri(2,8);
+      a=100*ri(Math.ceil((b*c+50)/100),10);
+      ok=[];
+      mulOK(b,c).forEach(function(m){ok.push(a+'-'+m);});
+      return {t:t,ok:ok,ans:a-b*c,unit:'円',
+        hint:nm+'の 代金は かけ算だね。かけ算は 先に 計算するので、（　）は いらないよ。',
+        tip:'かけ算の ところは、（　）が なくても 先に 計算するよ。',
+        text:[{s:a+'円 もって 買いものに 行きました。'},
+              {s:'1こ '+b+'円の '+nm+'を '+c+'こ',hi:1},
+              {s:' 買います。'},
+              {s:'のこりは いくらですか。',br:1}]};
+    }
+    /* t===7  ● × ● ＋ ● × ●  （　）は いらない */
+    pair=R_SHOP[ri(0,R_SHOP.length-1)];
+    a=10*ri(3,9); b=ri(2,6); c=10*ri(3,9); d=ri(2,6);
+    ok=[];
+    mulOK(a,b).forEach(function(L){
+      mulOK(c,d).forEach(function(R){ ok.push(L+'+'+R); ok.push(R+'+'+L); });
+    });
+    return {t:7,ok:ok,ans:a*b+c*d,unit:'円',
+      hint:pair[0]+'の 代金と '+pair[1]+'の 代金を、それぞれ かけ算で もとめよう。かけ算は 先に 計算するよ。',
+      tip:'2つの かけ算を それぞれ 計算して、あとで たすよ。',
+      text:[{s:'1こ '+a+'円の '+pair[0]+'を '+b+'こ',hi:1},
+            {s:'と、'},
+            {s:'1本 '+c+'円の '+pair[1]+'を '+d+'本',hi:1},
+            {s:' 買います。'},
+            {s:'代金は ぜんぶで いくらですか。',br:1}]};
+  }
+
+  /* 位置つきで 式を 区切る（ヒントの 下線に つかう） */
+  function tokPos(s){
+    var out=[],i=0;
+    while(i<s.length){
+      var c=s.charAt(i);
+      if(c>='0'&&c<='9'){var j=i;while(j<s.length&&s.charAt(j)>='0'&&s.charAt(j)<='9')j++;
+        out.push({t:'n',v:parseInt(s.slice(i,j),10),a:i,b:j-1});i=j;}
+      else if(OPCH[c]){out.push({t:'o',v:OPCH[c],a:i,b:i});i++;}
+      else if(c==='('){out.push({t:'l',a:i,b:i});i++;}
+      else if(c===')'){out.push({t:'r',a:i,b:i});i++;}
+      else i++;
+    }
+    return out;
+  }
+
+  var RSRC={add:'+',sub:'-',mul:'*',div:'/',lp:'(',rp:')'};
+  var RKEYS=[
+    {k:'7'},{k:'8'},{k:'9'},{k:'add',t:'＋',c:'op'},
+    {k:'4'},{k:'5'},{k:'6'},{k:'sub',t:'－',c:'op'},
+    {k:'1'},{k:'2'},{k:'3'},{k:'mul',t:'×',c:'op'},
+    {k:'0'},{k:'lp',t:'（',c:'par'},{k:'rp',t:'）',c:'par'},{k:'div',t:'÷',c:'op'},
+    {k:'del',t:'けす',c:'wide del span2'},{k:'enter',t:'こたえ',c:'wide enter span2'}
+  ];
+
+  function RPanel(){
+    var self=this;
+    var el=document.createElement('section');
+    el.className='panel'; el.setAttribute('data-tab','ritsu');
+    el.innerHTML=
+      '<div class="work"><div class="paper"><div class="rsheet"><div class="rinner">'+
+      '<div class="rq"></div>'+
+      '<div class="rline rshiki"><span class="rlab">しき</span><span class="rexp"></span></div>'+
+      '<div class="rline rkotae off"><span class="rlab">こたえ</span>'+
+      '<span class="rbox"></span><span class="runit"></span></div>'+
+      '</div></div></div>'+
+      '<div class="msg"><span class="badge">しき</span><span class="mtext"></span>'+
+      '<button class="again">もう一度</button></div></div>'+
+      '<div class="side"><div class="keypad"><h2>しきを 書こう</h2><div class="keys four"></div>'+
+      '<p class="kphint">キーボードの 数字・＋－×÷・（　）<br>Enter・BackSpace でも 入力できます</p></div>'+
+      '<button class="rand hintbtn">💡 ヒント</button>'+
+      '<button class="rand">🎲 べつのもんだい</button></div>';
+    this.el=el;
+    this.paper=el.querySelector('.paper');
+    this.sheet=el.querySelector('.rsheet');
+    this.inner=el.querySelector('.rinner');
+    this.qEl=el.querySelector('.rq');
+    this.expEl=el.querySelector('.rexp');
+    this.boxEl=el.querySelector('.rbox');
+    this.unitEl=el.querySelector('.runit');
+    this.kotaeLine=el.querySelector('.rkotae');
+    this.msg=el.querySelector('.msg');
+    this.badge=el.querySelector('.badge');
+    this.mtext=el.querySelector('.mtext');
+    this.keypad=el.querySelector('.keypad');
+    this.kTitle=this.keypad.querySelector('h2');
+    this.againBtn=el.querySelector('.again');
+    this.againBtn.addEventListener('click',function(){self.reset(self.prob);});
+    el.querySelectorAll('.rand')[1].addEventListener('click',function(){self.reset();});
+    el.querySelector('.hintbtn').addEventListener('click',function(){self.showHint();});
+    var keys=el.querySelector('.keys');
+    this.keyEl={};
+    RKEYS.forEach(function(def){
+      var b=document.createElement('button');
+      b.className='key'+(def.c?' '+def.c:'');
+      b.textContent=def.t||def.k;
+      b.addEventListener('click',function(){self.press(def.k);});
+      keys.appendChild(b);
+      self.keyEl[def.k]=b;
+    });
+    this.reset();
+    if(window.ResizeObserver) new ResizeObserver(function(){self.layout();}).observe(this.paper);
+  }
+  RPanel.prototype.acceptsOps=true;
+
+  RPanel.prototype.reset=function(prob){
+    var self=this;
+    (this.timers||[]).forEach(clearTimeout); this.timers=[];
+    this.prob=prob||ritsuGen();
+    this.exp=''; this.buf=''; this.stage='shiki'; this.done=false; this.hinted=false;
+
+    var html='';
+    this.prob.text.forEach(function(p){
+      var t=String(p.s).replace(/(\d+)/g,'<b>$1</b>');
+      if(p.br) html+='<br>';
+      html+= p.hi ? '<span class="hi">'+t+'</span>' : t;
+    });
+    this.qEl.innerHTML=html;
+
+    this.expEl.className='rexp';
+    this.boxEl.className='rbox';
+    this.kotaeLine.classList.add('off');
+    this.unitEl.textContent=this.prob.unit;
+    this.kTitle.textContent='しきを 書こう';
+    this.dimOps(false);
+    this.keypad.classList.remove('off');
+    this.againBtn.classList.remove('on');
+
+    if(!this.hana){
+      this.hana=document.createElement('img');
+      this.hana.src=document.getElementById('hanamaruSrc').src;
+      this.paper.appendChild(this.hana);
+    }
+    this.hana.className='khana';
+
+    this.say('もんだいを 読んで、1つの しきに 書こう。','');
+    this.render();
+    this.layout();
+  };
+
+  RPanel.prototype.dimOps=function(on){
+    var self=this;
+    ['add','sub','mul','div','lp','rp'].forEach(function(k){
+      self.keyEl[k].classList.toggle('dim',!!on);
+    });
+  };
+  RPanel.prototype.depth=function(){
+    var d=0;
+    for(var i=0;i<this.exp.length;i++){
+      var c=this.exp.charAt(i);
+      if(c==='(')d++; else if(c===')')d--;
+    }
+    return d;
+  };
+
+  /* しきを えがく（記号は 高さを そろえる） */
+  RPanel.prototype.render=function(){
+    var e=this.expEl,i,ch,sp;
+    e.innerHTML='';
+    for(i=0;i<this.exp.length;i++){
+      ch=this.exp.charAt(i);
+      sp=document.createElement('span');
+      sp.setAttribute('data-i',i);
+      if(OPCH[ch]){
+        sp.className='rch tk op'; sp.textContent=OPCH[ch];
+        sp.setAttribute('data-op',OPCH[ch]);
+        if(OPDY[OPCH[ch]]) sp.style.transform='translateY('+OPDY[OPCH[ch]].toFixed(4)+'em)';
+      }else if(ch==='('||ch===')'){
+        sp.className='rch tk paren'; sp.textContent=(ch==='('?'（':'）');
+      }else{
+        sp.className='rch'; sp.textContent=ch;
+      }
+      e.appendChild(sp);
+    }
+    if(this.stage==='shiki'){
+      var c=document.createElement('span'); c.className='caret'; e.appendChild(c);
+    }
+    this.keyEl.rp.classList.toggle('want',this.stage==='shiki'&&this.depth()>0);
+
+    this.boxEl.innerHTML='';
+    if(this.stage!=='shiki'){
+      this.boxEl.appendChild(document.createTextNode(this.buf));
+      if(!this.done){
+        var c2=document.createElement('span'); c2.className='caret'; this.boxEl.appendChild(c2);
+      }
+    }
+  };
+
+  RPanel.prototype.press=function(k){
+    if(this.done) return;
+    if(k==='del'){
+      if(this.stage==='shiki'){ this.exp=this.exp.slice(0,-1); }
+      else { this.buf=this.buf.slice(0,-1); }
+      this.clearUl(); this.render(); this.layout(); return;
+    }
+    if(k==='enter'){
+      if(this.stage==='shiki') this.checkShiki(); else this.checkKotae();
+      return;
+    }
+    if(this.stage==='kotae'){
+      if(RSRC[k]) return;
+      if(this.buf.length>=6) return;
+      if(this.buf===''&&k==='0'&&String(this.prob.ans)!=='0') return;
+      this.buf+=k; this.render();
+      if(this.buf.length>=String(this.prob.ans).length) this.checkKotae();
+      return;
+    }
+    /* ---- しき の 入力 ---- */
+    var last=this.exp.slice(-1), isNum=(last>='0'&&last<='9');
+    if(k>='0'&&k<='9'){
+      if(this.exp.length>=16) return;
+      if(k==='0'&&!isNum) return;            /* 0 から はじまる 数は 書かない */
+      this.exp+=k;
+    }else if(RSRC[k]){
+      var ch=RSRC[k];
+      if(ch==='('){
+        if(this.exp!==''&&'+-*/'.indexOf(last)<0) return;
+        if(this.depth()>0) return;            /* （　）の 中の （　）は つかわない */
+        this.exp+='(';
+      }else if(ch===')'){
+        if(this.depth()<=0){ ngBlip(); this.say('先に （ を 打ってから ） を 打とう。','bad'); return; }
+        if(!isNum) return;
+        this.exp+=')';
+      }else{
+        if(!isNum&&last!==')') return;
+        this.exp+=ch;
+      }
+    }else return;
+    this.clearUl(); this.render(); this.layout();
+  };
+
+  RPanel.prototype.clearUl=function(){
+    var l=this.expEl.querySelectorAll('.ul');
+    for(var i=0;i<l.length;i++) l[i].classList.remove('ul');
+  };
+  RPanel.prototype.shake=function(el,msg){
+    ngBlip(); this.say(msg,'bad');
+    el.classList.add('ng');
+    setTimeout(function(){el.classList.remove('ng');},460);
+  };
+
+  RPanel.prototype.checkShiki=function(){
+    var s=this.exp;
+    if(!s){ this.say('もんだいを 読んで、しきを 書いて みよう。','bad'); ngBlip(); return; }
+    if(this.depth()!==0){ this.shake(this.expEl,'（ と ） の かずが あって いないよ。'); return; }
+    if('+-*/('.indexOf(s.slice(-1))>=0){ this.shake(this.expEl,'しきが とちゅうだよ。'); return; }
+    if(this.prob.ok.indexOf(s)>=0){
+      okBlip();
+      this.expEl.classList.add('ok');
+      this.stage='kotae';
+      this.kotaeLine.classList.remove('off');
+      this.kTitle.textContent='こたえを 書こう';
+      this.dimOps(true);
+      this.hinted=false;
+      this.say('しきは せいかい！　つぎは 計算して こたえを 書こう。','good');
+      this.render(); this.layout();
+      return;
+    }
+    var v=evalSrc(s);
+    if(v!==null&&v===this.prob.ans){
+      this.shake(this.expEl,'こたえは あって いるね。でも、もんだいの ばめんを そのまま 1つの しきに 書いて みよう。');
+    }else{
+      this.shake(this.expEl,'もう一度 考えて みよう。'+this.prob.tip);
+    }
+  };
+
+  RPanel.prototype.checkKotae=function(){
+    var self=this;
+    if(this.buf==='') return;
+    if(parseInt(this.buf,10)===this.prob.ans){
+      this.done=true;
+      this.boxEl.classList.add('ok');
+      this.keypad.classList.add('off');
+      this.render();
+      this.say('せいかい！　'+this.expShow()+' ＝ '+this.prob.ans+this.prob.unit,'good',true);
+      this.stamp();
+      pinponPlay();
+      this.timers.push(setTimeout(function(){ self.hana.className='khana fade'; },2000));
+      this.timers.push(setTimeout(function(){ self.reset(); },3000));
+    }else{
+      this.shake(this.boxEl,'計算を もう一度 たしかめて みよう。');
+      setTimeout(function(){ self.buf=''; self.render(); },460);
+    }
+  };
+  RPanel.prototype.expShow=function(){
+    var s='';
+    for(var i=0;i<this.exp.length;i++){
+      var c=this.exp.charAt(i);
+      s+= OPCH[c]||(c==='('?'（':c===')'?'）':c);
+    }
+    return s;
+  };
+
+  RPanel.prototype.showHint=function(){
+    if(this.done) return;
+    if(this.stage==='shiki'){
+      var l=this.qEl.querySelectorAll('.hi'),i;
+      for(i=0;i<l.length;i++) l[i].classList.add('on');
+      this.say(this.prob.hint,'good');
+      return;
+    }
+    var at=tokPos(this.exp), k=nextOp(at);
+    if(k>0&&at[k-1]&&at[k+1]){
+      var a=at[k-1].a, b=at[k+1].b, sp=this.expEl.querySelectorAll('.rch');
+      for(var j=0;j<sp.length;j++){
+        var idx=parseInt(sp[j].getAttribute('data-i'),10);
+        sp[j].classList.toggle('ul',idx>=a&&idx<=b);
+      }
+      this.say('赤い 線の ところから 先に 計算するよ。','good');
+    }else{
+      this.say('ひっ算で 計算して みよう。','good');
+    }
+  };
+
+  RPanel.prototype.stamp=function(){
+    var pw=this.paper.clientWidth, ph=this.paper.clientHeight;
+    this.hana.style.width=(Math.min(pw,ph)*0.62)+'px';
+    this.hana.style.left=(pw/2)+'px';
+    this.hana.style.top=(ph/2)+'px';
+    this.hana.className='khana show';
+  };
+  RPanel.prototype.say=function(text,kind,again){
+    this.msg.className='msg'+(kind?' '+kind:'');
+    this.badge.textContent=kind==='good'?'いいね':(kind==='bad'?'ざんねん':'しき');
+    this.mtext.textContent=text;
+    this.againBtn.classList.toggle('on',!!again);
+  };
+  RPanel.prototype.layout=function(){
+    var P=this.paper,W=P.clientWidth,H=P.clientHeight;
+    if(!W||!H) return;
+    var size=Math.min(W/30,H/19);
+    size=Math.max(10,Math.min(30,size));
+    this.sheet.style.fontSize=size+'px';
+    var g=0;
+    while(g++<26&&size>9&&(this.inner.offsetHeight>H||this.inner.scrollWidth>W)){
+      size*=0.955; this.sheet.style.fontSize=size+'px';
+    }
+  };
+
+  /* =========================================================
      タブ
      ========================================================= */
   var tabsEl=document.getElementById('tabs'),panelsEl=document.getElementById('panels');
@@ -1764,6 +2259,9 @@
   var sp=new SPanel();
   panelsEl.appendChild(sp.el);
   panels['seishitsu']=sp;
+  var rp=new RPanel();
+  panelsEl.appendChild(rp.el);
+  panels['ritsu']=rp;
   PROBLEMS.map(function(d){return {key:d.key,label:d.label};})
     .concat(DOCS.map(function(d){return {key:d.key,label:d.label};}))
     .forEach(function(t){
@@ -1784,11 +2282,13 @@
     if(panels[key]) setTimeout(function(){panels[key].layout();},0);
   }
 
+  var RKEYMAP={'+':'add','-':'sub','*':'mul','/':'div','(':'lp',')':'rp'};
   document.addEventListener('keydown',function(e){
     var p=panels[current];if(!p)return;
     if(e.key>='0'&&e.key<='9')p.press(e.key);
     else if(e.key==='Backspace'){p.press('del');e.preventDefault();}
     else if(e.key==='Enter')p.press('enter');
+    else if(p.acceptsOps&&RKEYMAP[e.key]){p.press(RKEYMAP[e.key]);e.preventDefault();}
   });
   document.getElementById('resetBtn').addEventListener('click',function(){
     if(panels[current])panels[current].reset();
